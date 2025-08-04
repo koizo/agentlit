@@ -1,0 +1,68 @@
+version: '3.8'
+
+services:
+  streamlit-n8n-chat:
+    build: .
+    container_name: streamlit-n8n-chat
+    ports:
+      - "8501:8501"
+    environment:
+      - N8N_BASE_URL=${N8N_BASE_URL:-http://localhost:5678}
+      - N8N_API_KEY=${N8N_API_KEY}
+      - N8N_WEBHOOK_URL=${N8N_WEBHOOK_URL}
+      - STREAMLIT_PORT=8501
+      - STREAMLIT_HOST=0.0.0.0
+      - SESSION_TIMEOUT=${SESSION_TIMEOUT:-3600}
+      - MAX_MESSAGE_LENGTH=${MAX_MESSAGE_LENGTH:-4000}
+      - ENABLE_STREAMING=${ENABLE_STREAMING:-true}
+      - ENABLE_DEBUG=${ENABLE_DEBUG:-false}
+    volumes:
+      - ./sessions:/app/sessions
+      - ./logs:/app/logs
+    restart: unless-stopped
+    networks:
+      - n8n-chat-network
+    depends_on:
+      - n8n
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Include N8N service for complete setup
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USER:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-admin}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=UTC
+    volumes:
+      - n8n_data:/home/node/.n8n
+    restart: unless-stopped
+    networks:
+      - n8n-chat-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5678/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  n8n-chat-network:
+    driver: bridge
+
+volumes:
+  n8n_data:
+    driver: local
